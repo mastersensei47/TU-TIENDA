@@ -42,7 +42,10 @@ function mostrarErrorSlug(mensaje) {
 const CONFIG_DEFAULTS = {
     storeName: "Tienda", tagline: "", city: "", logoUrl: "", pwaIconUrl: "", pwaAppName: "", pwaEnabled: true,
     address: "", horarios: "",
-    businessType: "generico", businessMode: "ambos", // "mayorista" | "minorista" | "ambos"
+    businessType: "generico",
+    businessMode: "ambos", // "mayorista" | "minorista" | "ambos"
+    storeMode: "hibrido",  // "ventas" | "turnos" | "hibrido"
+    turnos: { aprobacion: "manual", horaInicio: "09:00", horaFin: "19:00", intervaloMin: 30 },
     whatsappNumber: "", instagramUrl: "", facebookUrl: "", tiktokUrl: "",
     currency: "$", mapaUrl: "",
     pausada: false, bannerActivo: false, bannerTexto: "", bannerBgColor: "#f59e0b", bannerTextColor: "#000000",
@@ -2102,9 +2105,11 @@ function llenarPerfil(data) {
 // un error.
 // ==================== SEGUIMIENTO DE ESTADO DEL PEDIDO ====================
 const ESTADOS_PEDIDO = [
-    { id: "recibido", label: "Recibido", icon: "📥" },
-    { id: "preparacion", label: "En preparación", icon: "📦" },
-    { id: "despachado", label: "Despachado", icon: "🚀" }
+    { id: "en_espera",   label: "En espera de aprobación", icon: "⏳" },
+    { id: "aprobado",    label: "Aprobado",                icon: "✅" },
+    { id: "preparacion", label: "En preparación / Taller", icon: "📦" },
+    { id: "despachado",  label: "Listo / Despachado",      icon: "🚀" },
+    { id: "rechazado",   label: "Rechazado",               icon: "❌" }
 ];
 
 function renderEstadoPedidoHTML(estadoActual) {
@@ -3806,7 +3811,7 @@ async function finalizarYEnviar() {
             clienteUid: usuarioLogueado ? usuarioLogueado.id : null,
             clienteUser: usuarioLogueado ? usuarioLogueado.user : null,
             items: itemsPedido,
-            estado: "recibido",
+            estado: "pendiente_aprobacion",
             comprobanteUrl: (metodoElegido === "transferencia" && comprobanteURL) ? comprobanteURL : null
         });
 
