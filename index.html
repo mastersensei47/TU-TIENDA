@@ -35,8 +35,8 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261007-mayorista">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700;9..40,800&family=Inter:wght@400;500;600;700;800&family=Lora:wght@500;600;700&family=Montserrat:wght@500;600;700;800&family=Playfair+Display:wght@600;700&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=20261204-turnos-tiendanube-2">
 
     <!-- PWA: capturar la oportunidad de instalación antes de que Firebase/JS termine de cargar. -->
     <script>
@@ -78,6 +78,7 @@
         <span class="main-logo-text" onclick="location.reload()" style="display:none; font-weight:800; font-size:20px; cursor:pointer;"></span>
     </div>
     <div class="header-icons">
+        <button id="btnTurnosHeader" class="icon-btn" onclick="irATurnos()" title="Reservar un turno" style="display:none;">📅</button>
         <button class="icon-btn" onclick="toggleTheme()">🌓</button>
         <button class="icon-btn" onclick="openModal('loginModal')">👤</button>
         <button id="btnInstalarApp" class="icon-btn pwa-install-btn" onclick="instalarApp()" title="Instalar como aplicación" style="display:none;">📲</button>
@@ -93,6 +94,19 @@
         <p></p>
     </div>
 </div>
+
+<!-- AGENDA / TURNOS: visible en modo "turnos" e "híbrido" -->
+<section id="turnosSection" class="turnos-section" style="display:none;">
+    <div class="turnos-head">
+        <div class="turnos-head-text">
+            <span class="turnos-kicker">📅 Agenda online</span>
+            <h2>Reservá tu turno</h2>
+            <p>Elegí el servicio, el día y el horario que te quede cómodo. El local confirma tu solicitud.</p>
+        </div>
+        <button type="button" class="btn-add turnos-cta" onclick="abrirModalReservaTurno()">Sacar turno</button>
+    </div>
+    <div id="serviciosGrid" class="servicios-grid"></div>
+</section>
 
 <div id="techPagos"></div>
 <div id="techTabsWrap"></div>
@@ -219,6 +233,7 @@
             <button class="tab-btn active" onclick="tab('t-prod', event)">PRODUCTOS</button>
             <button class="tab-btn" onclick="tab('t-user', event)">CLIENTES</button>
             <button class="tab-btn" onclick="tab('t-order', event)">HISTORIAL</button>
+            <button class="tab-btn" onclick="tab('t-turnos', event)">TURNOS</button>
             <button class="tab-btn" onclick="tab('t-stats', event)">ESTADÍSTICAS</button>
             <button class="tab-btn" onclick="tab('t-debt', event)">DEUDORES</button>
             <button class="tab-btn" onclick="tab('t-slider', event)">SLIDER HERO</button>
@@ -307,6 +322,95 @@
             <div id="admListO"></div>
         </div>
 
+        <!-- ==================== PANEL ADMIN — TURNOS ==================== -->
+        <div id="t-turnos" style="display:none;">
+            <div id="turnosAdminResumen" class="turnos-admin-resumen"></div>
+
+            <div class="admin-form-box">
+                <h4 style="margin-top:0; opacity:0.75;">⚙️ Configuración de la agenda</h4>
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label>Aprobación de turnos</label>
+                        <select id="cfgTurnosAprobacion">
+                            <option value="manual">Manual — el cliente solicita y el local aprueba</option>
+                            <option value="automatica">Automática — el turno queda confirmado al reservar</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Duración de los bloques (minutos)</label>
+                        <input id="cfgTurnosIntervalo" type="number" min="10" step="5" value="30">
+                    </div>
+                    <div class="form-group">
+                        <label>Hora de apertura</label>
+                        <input id="cfgTurnosHoraInicio" type="time" value="09:00">
+                    </div>
+                    <div class="form-group">
+                        <label>Hora de cierre</label>
+                        <input id="cfgTurnosHoraFin" type="time" value="19:00">
+                    </div>
+                    <div class="form-group">
+                        <label>Anticipación mínima para hoy (minutos)</label>
+                        <input id="cfgTurnosAnticipacion" type="number" min="0" step="5" value="0">
+                    </div>
+                </div>
+                <div class="form-group" style="margin-bottom:8px;">
+                    <label>Días de atención</label>
+                    <div class="dias-grid">
+                        <label class="dia-check"><input type="checkbox" name="cfgTurnoDia" value="1" checked> Lun</label>
+                        <label class="dia-check"><input type="checkbox" name="cfgTurnoDia" value="2" checked> Mar</label>
+                        <label class="dia-check"><input type="checkbox" name="cfgTurnoDia" value="3" checked> Mié</label>
+                        <label class="dia-check"><input type="checkbox" name="cfgTurnoDia" value="4" checked> Jue</label>
+                        <label class="dia-check"><input type="checkbox" name="cfgTurnoDia" value="5" checked> Vie</label>
+                        <label class="dia-check"><input type="checkbox" name="cfgTurnoDia" value="6" checked> Sáb</label>
+                        <label class="dia-check"><input type="checkbox" name="cfgTurnoDia" value="0"> Dom</label>
+                    </div>
+                </div>
+                <p class="admin-help">Los turnos ocupados se bloquean solos. Al rechazar o cancelar un turno, el horario se libera automáticamente.</p>
+                <button class="btn-add" style="background:var(--success); margin-top:6px;" onclick="guardarConfigTienda()">GUARDAR CONFIGURACIÓN</button>
+            </div>
+
+            <div class="admin-form-box">
+                <h4 style="margin-top:0; opacity:0.75;">🧰 Servicios / prestaciones</h4>
+                <input id="srvId" type="hidden">
+                <div class="form-grid-2">
+                    <div class="form-group"><label>Nombre del servicio</label><input id="srvNombre" placeholder="Ej: Cambio de módulo / Corte de pelo"></div>
+                    <div class="form-group"><label>Rubro / categoría</label><input id="srvRubro" placeholder="Ej: Celulares, PC, Barbería"></div>
+                    <div class="form-group"><label>Duración (minutos)</label><input id="srvDuracion" type="number" min="10" step="5" value="30"></div>
+                    <div class="form-group"><label>Precio estimado (0 = a cotizar)</label><input id="srvPrecio" type="number" min="0" step="1" value="0"></div>
+                    <div class="form-group"><label>Agenda / profesional (opcional)</label><input id="srvAgenda" placeholder="Ej: general, Juan, Mostrador"></div>
+                    <div class="form-group"><label>Descripción breve</label><input id="srvDescripcion" placeholder="Ej: Diagnóstico sin cargo con turno"></div>
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button class="btn-add" style="background:var(--success); margin-top:0; flex:1; min-width:180px;" onclick="guardarServicioAdmin()">GUARDAR SERVICIO</button>
+                    <button class="btn-add" style="background:rgba(255,255,255,0.08); margin-top:0; flex:1; min-width:140px;" onclick="limpiarServicioAdmin()">LIMPIAR</button>
+                </div>
+            </div>
+
+            <div class="admin-form-box">
+                <div class="flex-between" style="gap:10px; flex-wrap:wrap; margin-bottom:14px;">
+                    <h4 style="margin:0; opacity:0.75;">📋 Turnos solicitados</h4>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <select id="turnosFiltro" onchange="filtrarTurnosAdmin(this.value)" style="width:auto; padding:10px 12px; border-radius:10px; background:var(--card); color:var(--text); border:1px solid rgba(255,255,255,0.12); font-size:12px; font-weight:700;">
+                            <option value="todos">Todos los turnos</option>
+                            <option value="en_espera">⏳ En espera</option>
+                            <option value="aprobado">✅ Aprobados</option>
+                            <option value="en_proceso">🔧 En proceso</option>
+                            <option value="listo">🎉 Listos</option>
+                            <option value="rechazado">❌ Rechazados</option>
+                            <option value="hoy">📅 Solo hoy</option>
+                        </select>
+                        <input id="turnosBusqueda" type="search" placeholder="🔎 Buscar nombre o teléfono" oninput="buscarTurnosAdmin(this.value)" style="width:220px; padding:10px 12px; border-radius:10px; background:var(--card); color:var(--text); border:1px solid rgba(255,255,255,0.12); font-size:12px;">
+                    </div>
+                </div>
+                <div id="admListTurnos"></div>
+            </div>
+
+            <div class="admin-form-box">
+                <h4 style="margin-top:0; opacity:0.75;">🧾 Servicios cargados</h4>
+                <div id="admListServicios"></div>
+            </div>
+        </div>
+
         <div id="t-stats" style="display:none;">
             <div id="admStats"></div>
         </div>
@@ -374,6 +478,23 @@
                         </select>
                     </div>
                     <p style="opacity:0.5; font-size:12px; margin-top:-10px;">"Solo minorista" oculta por completo el precio mayorista, para que nadie vea nada relacionado. El registro de cuentas de cliente queda disponible igual, para el historial de pedidos.</p>
+                    <div class="form-group">
+                        <label>Modo de la tienda</label>
+                        <select id="cfgStoreMode">
+                            <option value="ventas">Solo ventas — catálogo y carrito</option>
+                            <option value="turnos">Solo turnos — agenda de servicios</option>
+                            <option value="hibrido">Híbrido — ventas + turnos</option>
+                        </select>
+                        <p class="admin-help">Ideal para reparación de celulares/PC, electrodomésticos, barbería, peluquería, taller mecánico y cualquier rubro que venda productos y además necesite coordinar turnos.</p>
+                    </div>
+                    <div class="form-group">
+                        <label>Estado inicial de los pedidos</label>
+                        <select id="cfgPedidosAprobacion">
+                            <option value="manual">En espera de aprobación — el admin confirma cada pedido</option>
+                            <option value="automatica">Aprobado automáticamente al comprar</option>
+                        </select>
+                        <p class="admin-help">El pedido queda en el estado previo que elijas antes de pasar a preparación, entrega o cancelación. Después se cambia desde Historial.</p>
+                    </div>
                     <div class="form-group"><label>WhatsApp para pedidos (con código de país)</label><input id="cfgWhatsapp" placeholder="5493424123456"></div>
                     <div class="form-group"><label>Dirección del local</label><input id="cfgAddress" placeholder="Av. Facundo Zuviría 4500"></div>
                     <div class="form-group"><label>Horarios de atención (texto que se muestra)</label><input id="cfgHorarios" placeholder="Lun a Vie 8 a 18 hs"></div>
@@ -426,6 +547,7 @@
                             <option value="elegante">Elegante / Minimalista</option>
                             <option value="cyberpunk">Cyberpunk</option>
                             <option value="deportivo">Rojiblanco / Deportivo</option>
+                            <option value="tiendanube">Tiendanube — limpio y claro</option>
                         </select>
                     </div>
                     <div class="form-group"><label>Color principal (accent)</label><input id="cfgAccent" type="color" style="height:50px; padding:5px; cursor:pointer;" oninput="previsualizarColor('--accent', this.value)"></div>
@@ -439,6 +561,90 @@
                         </select>
                     </div>
                     <p style="opacity:0.5; font-size:12px; margin-top:-10px;">Los colores y bordes se ven al instante como vista previa — recién quedan guardados de verdad al tocar "GUARDAR CONFIGURACIÓN" más abajo.</p>
+
+                    <h4 style="margin-top:30px; opacity:0.7;">✨ Personalización visual estilo Tiendanube</h4>
+                    <p class="admin-help">Tipografía, ancho de página, estilo de tarjetas y botones, altura del hero y proporción de las fotos. Se aplica en toda la tienda y en la agenda de turnos.</p>
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label>Tipografía general</label>
+                            <select id="cfgFontBody" onchange="previsualizarApariencia()">
+                                <option value="Inter">Inter — moderna y neutra</option>
+                                <option value="DM Sans">DM Sans — tienda online</option>
+                                <option value="Poppins">Poppins — redondeada</option>
+                                <option value="Montserrat">Montserrat — geométrica</option>
+                                <option value="Lora">Lora — editorial</option>
+                                <option value="Playfair Display">Playfair Display — elegante</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Tipografía de títulos</label>
+                            <select id="cfgFontHeading" onchange="previsualizarApariencia()">
+                                <option value="Inter">Inter</option>
+                                <option value="DM Sans">DM Sans</option>
+                                <option value="Poppins">Poppins</option>
+                                <option value="Montserrat">Montserrat</option>
+                                <option value="Lora">Lora</option>
+                                <option value="Playfair Display">Playfair Display</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Ancho del contenido</label>
+                            <select id="cfgPageWidth" onchange="previsualizarApariencia()">
+                                <option value="wide">Amplio — estilo Tiendanube</option>
+                                <option value="normal">Normal</option>
+                                <option value="compact">Compacto</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Estilo de tarjetas</label>
+                            <select id="cfgCardStyle" onchange="previsualizarApariencia()">
+                                <option value="soft">Suaves con sombra</option>
+                                <option value="bordered">Con borde fino</option>
+                                <option value="flat">Planas / sin sombra</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Estilo de botones</label>
+                            <select id="cfgButtonStyle" onchange="previsualizarApariencia()">
+                                <option value="solid">Sólidos redondeados</option>
+                                <option value="soft">Suaves con fondo claro</option>
+                                <option value="outline">Con borde (outline)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Altura del hero</label>
+                            <select id="cfgHeroHeight" onchange="previsualizarApariencia()">
+                                <option value="compact">Compacto</option>
+                                <option value="medium">Medio</option>
+                                <option value="tall">Alto / impactante</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Proporción de fotos de producto</label>
+                            <select id="cfgProductRatio" onchange="previsualizarApariencia()">
+                                <option value="square">Cuadrada</option>
+                                <option value="portrait">Vertical (4:5)</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Espaciado entre secciones</label>
+                            <select id="cfgSectionSpacing" onchange="previsualizarApariencia()">
+                                <option value="compact">Compacto</option>
+                                <option value="normal">Normal</option>
+                                <option value="airy">Amplio</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="diseno-preview" id="disenoPreview">
+                        <div class="diseno-preview-card">
+                            <div class="diseno-preview-img">📦</div>
+                            <div>
+                                <b>Vista previa de tarjeta</b>
+                                <p>Así se van a ver tus productos y servicios con la personalización elegida.</p>
+                                <span class="diseno-preview-precio">$ 12.500</span>
+                            </div>
+                        </div>
+                    </div>
 
                     <h4 style="margin-top:30px; opacity:0.7;">Secciones</h4>
                     <label style="display:flex; align-items:center; gap:10px; margin-bottom:15px; cursor:pointer;">
@@ -489,6 +695,7 @@
                             <option value="lateral">Menú lateral de categorías</option>
                             <option value="mayorista">Portal mayorista (banners y grilla compacta)</option>
                             <option value="tech">E-commerce Tech (hero, pagos y pestañas)</option>
+                            <option value="tiendanube">Tiendanube — catálogo limpio tipo tienda online</option>
                         </select>
                         <small style="display:block; opacity:0.55; margin-top:6px; line-height:1.45;">«Tarjetas fotográficas» muestra las categorías como una grilla de fotos (3 columnas en PC, 2 en celular) con el nombre al medio. La foto de cada categoría la elegís más abajo, en «Categorías»; si no cargás una, se usa la foto de uno de sus productos.<br><br>«Liquidación y ofertas» agrega un carrusel arriba del catálogo con los productos que tengan cargado un «Precio anterior» mayor al precio actual (campo nuevo en cada producto).<br><br>«Menú lateral» muestra las categorías en una columna fija a la izquierda y el catálogo a la derecha, con el orden («Más nuevo a más viejo», precio, A a Z) y un filtro arriba a la derecha, y tarjetas minimalistas. En celulares se usan los chips de siempre.<br><br>«E-commerce Tech» muestra un hero grande con bordes redondeados y botón «VER TODO», un módulo de medios de pago y cuotas, pestañas tipo chip (Destacados, Nuevos, Ofertas y categorías) con flechas, y tarjetas con la marca arriba en gris y el precio en verde.<br><br>«Portal mayorista» usa el slider hero como banner principal de ancho completo, una grilla compacta de categorías (3 columnas, con foto de fondo), banners en el medio y accesos directos al final.</small>
                     </div>
@@ -631,6 +838,78 @@
 
 </div>
 
+<!-- ==================== RESERVA DE TURNO (CLIENTE) ==================== -->
+<div class="modal" id="reservaTurnoModal">
+    <div class="modal-content turno-modal" style="max-width:620px; margin:30px auto;">
+        <div class="turno-modal-head">
+            <div>
+                <span class="turnos-kicker">📅 Reserva de turno</span>
+                <h2 id="turnoServicioNombre">Turno / Servicio técnico</h2>
+                <p id="turnoServicioMeta">Elegí día y horario</p>
+            </div>
+            <button type="button" class="turno-modal-close" onclick="closeAll()">✕</button>
+        </div>
+        <div class="turno-modal-body">
+            <input id="turnoServicioId" type="hidden">
+            <input id="turnoServicioDuracion" type="hidden" value="30">
+            <input id="turnoServicioPrecio" type="hidden" value="0">
+            <input id="turnoServicioAgenda" type="hidden" value="general">
+            <input id="turnoHoraSeleccionada" type="hidden" value="">
+
+            <div class="turno-paso">
+                <div class="turno-paso-num">1</div>
+                <div style="flex:1;">
+                    <label class="turno-label">Elegí el día</label>
+                    <input id="turnoFechaInput" type="date" class="turno-input" onchange="cargarSlotsEnModal()">
+                    <div id="turnoDiasRapidos" class="turno-dias-rapidos"></div>
+                </div>
+            </div>
+
+            <div class="turno-paso">
+                <div class="turno-paso-num">2</div>
+                <div style="flex:1;">
+                    <label class="turno-label">Elegí el horario</label>
+                    <div id="turnoHorariosGrid" class="turno-slots">
+                        <span style="opacity:0.6; font-size:13px;">Buscando horarios...</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="turno-paso">
+                <div class="turno-paso-num">3</div>
+                <div style="flex:1; display:grid; gap:14px; grid-template-columns:1fr 1fr;" class="turno-datos-grid">
+                    <div>
+                        <label class="turno-label">Tu nombre</label>
+                        <input id="turnoClienteNombre" class="turno-input" placeholder="Nombre y apellido">
+                    </div>
+                    <div>
+                        <label class="turno-label">WhatsApp</label>
+                        <input id="turnoClienteTel" class="turno-input" placeholder="Ej: 3424123456">
+                    </div>
+                </div>
+            </div>
+
+            <div class="turno-paso">
+                <div class="turno-paso-num">4</div>
+                <div style="flex:1;">
+                    <label class="turno-label">Detalle del equipo / consulta (opcional)</label>
+                    <textarea id="turnoDetalleEquipo" class="turno-input" rows="3" placeholder="Ej: Samsung A32, no carga. Notebook Lenovo, se apaga sola. Corte + barba."></textarea>
+                </div>
+            </div>
+
+            <label id="turnoHibridoWrap" class="turno-hibrido" style="display:none;">
+                <input type="checkbox" id="turnoSumarCarrito">
+                <span>🛒 Sumar el turno al carrito y combinarlo con productos en el mismo pedido</span>
+            </label>
+
+            <p id="turnoError" class="turno-error" style="display:none;"></p>
+
+            <button id="btnConfirmarTurno" type="button" class="btn-add turno-confirmar" onclick="confirmarReservaTurnoForm()">CONFIRMAR SOLICITUD DE TURNO</button>
+            <p id="turnoInfoAprobacion" class="admin-help" style="text-align:center; margin-top:12px;">El local va a revisar la solicitud y te confirmará el turno.</p>
+        </div>
+    </div>
+</div>
+
 <div class="modal" id="loginModal">
     <div class="modal-content" style="max-width:420px; text-align:center; padding: 30px; margin: auto;">
         <h2 style="margin-bottom:10px;">¡Bienvenido de nuevo!</h2>
@@ -735,8 +1014,10 @@
             </div>
             <div id="p-estadoMayorista" style="padding:15px; background:rgba(16,185,129,0.1); border-radius:16px; color:var(--success); font-weight:800; border:1px solid rgba(16,185,129,0.2); text-align:center; font-size:11px; margin-bottom:20px;">✓ ESTADO: CLIENTE MAYORISTA ACTIVO</div>
             <button class="btn-add" style="background:var(--accent); margin-top:0;" onclick="verMisPedidos()">📦 VER MIS PEDIDOS</button>
+            <button id="btnMisTurnos" class="btn-add" style="background:rgba(255,255,255,0.08); margin-top:10px; display:none;" onclick="verMisTurnos()">📅 MIS TURNOS</button>
             <button class="btn-add" style="background:rgba(255,255,255,0.08); margin-top:10px;" onclick="abrirCambioClave()">🔒 CAMBIAR MI CONTRASEÑA</button>
             <div id="misPedidosList" style="margin-top:15px; margin-bottom:20px;"></div>
+            <div id="misTurnosList" style="margin-top:15px; margin-bottom:20px;"></div>
         </div>
         <div id="perfilVacio" style="text-align:center; padding:60px 0; opacity:0.4;">
             <div style="font-size:50px; margin-bottom:20px;">👤</div>
@@ -787,7 +1068,8 @@
 </div>
 
 <script src="config.js" defer></script>
-<script src="deudas.js?v=20260929-deudas" defer></script>
-<script src="app.js?v=20261007-mayorista" defer></script>
+<script src="deudas.js?v=20261204-deudas" defer></script>
+<script src="turnos.js?v=20261204-turnos-2" defer></script>
+<script src="app.js?v=20261204-turnos-tiendanube-2" defer></script>
 </body>
 </html>
