@@ -45,7 +45,31 @@ const CONFIG_DEFAULTS = {
     businessType: "generico",
     businessMode: "ambos", // "mayorista" | "minorista" | "ambos"
     storeMode: "hibrido",  // "ventas" | "turnos" | "hibrido"
-    turnos: { aprobacion: "manual", horaInicio: "09:00", horaFin: "19:00", intervaloMin: 30 },
+    turnos: {
+        aprobacion: "manual",       // "manual" | "automatica"
+        horaInicio: "09:00",
+        horaFin: "19:00",
+        intervaloMin: 30,
+        duracionDefault: 30,
+        anticipacionMin: 0,         // minutos mínimos de anticipación para reservar hoy
+        diasAtencion: [1, 2, 3, 4, 5, 6] // 0=domingo ... 6=sábado
+    },
+    pedidos: {
+        aprobacion: "manual",       // "manual" | "automatica"
+        estadoInicial: "en_espera", // se calcula solo si aprobacion === "automatica"
+        permitirCancelacionCliente: false
+    },
+    appearance: {
+        preset: "",
+        fontBody: "Inter",
+        fontHeading: "Inter",
+        pageWidth: "normal",   // "wide" | "normal" | "compact"
+        cardStyle: "soft",     // "flat" | "soft" | "bordered"
+        buttonStyle: "solid",  // "solid" | "soft" | "outline"
+        heroHeight: "medium",  // "compact" | "medium" | "tall"
+        productRatio: "square",// "square" | "portrait"
+        sectionSpacing: "normal" // "compact" | "normal" | "airy"
+    },
     whatsappNumber: "", instagramUrl: "", facebookUrl: "", tiktokUrl: "",
     currency: "$", mapaUrl: "",
     pausada: false, bannerActivo: false, bannerTexto: "", bannerBgColor: "#f59e0b", bannerTextColor: "#000000",
@@ -88,6 +112,9 @@ function construirStoreConfig(slug, datosTienda) {
         pagos: { ...CONFIG_DEFAULTS.pagos, ...(datosTienda.pagos || {}) },
         envios: { ...CONFIG_DEFAULTS.envios, ...(datosTienda.envios || {}) },
         layout: { ...CONFIG_DEFAULTS.layout, ...(datosTienda.layout || {}) },
+        turnos: { ...CONFIG_DEFAULTS.turnos, ...(datosTienda.turnos || {}) },
+        pedidos: { ...CONFIG_DEFAULTS.pedidos, ...(datosTienda.pedidos || {}) },
+        appearance: { ...CONFIG_DEFAULTS.appearance, ...(datosTienda.appearance || {}) },
         storeId: slug
     };
 }
@@ -170,6 +197,7 @@ function suscribirConfigTienda(slug, firebaseConfig) {
         try { renderCategoriasSelect(); } catch (e) { console.warn("renderCategoriasSelect:", e); }
         try { renderBanners(); } catch (e) { console.warn("renderBanners:", e); }
         try { aplicarLayout(); } catch (e) { console.warn("aplicarLayout:", e); }
+        try { if (typeof renderCatalogoServicios === "function") renderCatalogoServicios(); } catch (e) { console.warn("renderCatalogoServicios:", e); }
         try { aplicarManifestPWA(); } catch (e) { console.warn("aplicarManifestPWA:", e); }
         try { aplicarOpenGraph(); } catch (e) { console.warn("aplicarOpenGraph:", e); }
         try { renderHeroSlider(); } catch (e) { console.warn("renderHeroSlider:", e); }
@@ -438,6 +466,7 @@ function init() {
         ["renderMapa", renderMapa],
         ["renderBanners", renderBanners],
         ["aplicarLayout", aplicarLayout],
+        ["iniciarTurnos", () => { if (typeof iniciarListenersTurnos === "function") iniciarListenersTurnos(false); }],
         ["aplicarManifestPWA", aplicarManifestPWA],
         ["aplicarOpenGraph", aplicarOpenGraph],
         ["registrarServiceWorker", registrarServiceWorker],
@@ -460,6 +489,7 @@ function init() {
 
         if (!user) {
             mostrarPerfilVacio();
+            try { if (typeof iniciarListenersTurnos === "function") iniciarListenersTurnos(false); } catch (_) {}
             render();
             return;
         }
@@ -475,6 +505,7 @@ function init() {
                 // Renderizamos el panel ahora que ya sabemos que es administrador.
                 renderAdmP();
                 renderAdmSlider();
+                try { if (typeof iniciarListenersTurnos === "function") iniciarListenersTurnos(true); } catch (_) {}
                 render();
                 return;
             }
@@ -495,6 +526,7 @@ function init() {
             console.error("Error resolviendo la sesión:", e);
             mostrarPerfilVacio();
         }
+        try { if (typeof iniciarListenersTurnos === "function") iniciarListenersTurnos(false); } catch (_) {}
         render();
     });
 
@@ -546,9 +578,32 @@ function init() {
 
 // ==================== APLICAR CONFIG.JS AL DOM ====================
 
+function esColorClaro(color) {
+    const hex = String(color || "").replace("#", "").trim();
+    if (!/^[0-9a-f]{3,8}$/i.test(hex)) return false;
+    const full = hex.length === 3 ? hex.split("").map(c => c + c).join("") : hex.slice(0, 6);
+    const r = parseInt(full.slice(0, 2), 16);
+    const g = parseInt(full.slice(2, 4), 16);
+    const b = parseInt(full.slice(4, 6), 16);
+    return (r * 299 + g * 587 + b * 114) / 1000 > 160;
+}
+
 function aplicarTema() {
     const root = document.documentElement;
     Object.entries(STORE_CONFIG.theme || {}).forEach(([k, v]) => root.style.setProperty(`--${k}`, v));
+
+    // Personalización visual estilo Tiendanube: tipografías y formas.
+    const a = STORE_CONFIG.appearance || {};
+    const fuenteBody = a.fontBody || "Inter";
+    const fuenteHeading = a.fontHeading || fuenteBody;
+    root.style.setProperty("--font-body", `'${fuenteBody}', system-ui, -apple-system, sans-serif`);
+    root.style.setProperty("--font-heading", `'${fuenteHeading}', '${fuenteBody}', system-ui, sans-serif`);
+    root.style.setProperty("--radius-btn", a.buttonStyle === "solid" ? "999px" : "12px");
+
+    const claro = esColorClaro((STORE_CONFIG.theme || {}).bg);
+    document.body.classList.toggle("light", claro);
+    document.body.classList.toggle("tema-claro", claro);
+    document.body.classList.toggle("tema-oscuro", !claro);
 }
 
 // Aplica una función a un elemento SOLO si existe en el DOM. Evita que un
@@ -644,7 +699,9 @@ function renderBanners() {
         if (cartBtn) cartBtn.style.display = "none";
     } else {
         bannerPausa.style.display = "none";
-        if (cartBtn) cartBtn.style.display = "";
+        // En modo "solo turnos" no hay carrito de productos: se mantiene oculto
+        // aunque la tienda no esté pausada.
+        if (cartBtn) cartBtn.style.display = (STORE_CONFIG.storeMode === "turnos") ? "none" : "";
         if (STORE_CONFIG.bannerActivo && STORE_CONFIG.bannerTexto) {
             bannerPromo.innerText = STORE_CONFIG.bannerTexto;
             bannerPromo.style.background = STORE_CONFIG.bannerBgColor || "var(--promo)";
@@ -654,6 +711,72 @@ function renderBanners() {
             bannerPromo.style.display = "none";
         }
     }
+}
+
+// Modo de la tienda: "ventas" (solo catálogo), "turnos" (solo agenda) o
+// "hibrido" (vende productos y además toma turnos). Las secciones que no
+// corresponden se ocultan sin borrar nada, así el mismo HTML sirve para los
+// tres modos.
+// Oculta una sección sin pisar el display que otros módulos ya hayan
+// decidido (por ejemplo, ofertas vacías o el filtro de compatibilidad).
+// Se recuerda el valor original para poder restaurarlo al volver a modo ventas.
+function ocultarSeccionPorModo(id, ocultar) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (ocultar) {
+        if (el.dataset.ocultoPorModo !== "1") {
+            el.dataset.displayPrevio = el.style.display || "";
+            el.dataset.ocultoPorModo = "1";
+        }
+        el.style.display = "none";
+    } else if (el.dataset.ocultoPorModo === "1") {
+        el.style.display = el.dataset.displayPrevio || "";
+        delete el.dataset.ocultoPorModo;
+        delete el.dataset.displayPrevio;
+    }
+}
+
+function aplicarModoTienda() {
+    const modo = STORE_CONFIG.storeMode || "ventas";
+    const esTurnos = modo === "turnos";
+    const esHibrido = modo === "hibrido";
+    const verTurnos = esTurnos || esHibrido;
+
+    document.body.classList.toggle("modo-turnos", esTurnos);
+    document.body.classList.toggle("modo-hibrido", esHibrido);
+    document.body.classList.toggle("modo-ventas", !verTurnos);
+
+    const seccionTurnos = document.getElementById("turnosSection");
+    if (seccionTurnos) seccionTurnos.style.display = verTurnos ? "" : "none";
+
+    // En modo "solo turnos" la tienda de productos no se muestra. En híbrido
+    // conviven catálogo + agenda, y en ventas la agenda queda oculta.
+    [
+        "catalogoWrap", "catBar", "catGrid", "ofertasSec", "portalBanners",
+        "portalCtas", "techPagos", "techTabsWrap", "ordenBar"
+    ].forEach(id => ocultarSeccionPorModo(id, esTurnos));
+
+    const btnTurnos = document.getElementById("btnTurnosHeader");
+    if (btnTurnos) btnTurnos.style.display = verTurnos ? "inline-flex" : "none";
+
+    // En modo "solo turnos" no hay carrito de productos. Si la tienda está
+    // pausada, renderBanners() ya lo oculta: respetamos ese estado.
+    const btnCarrito = document.getElementById("cartIconBtn");
+    if (btnCarrito) btnCarrito.style.display = (esTurnos || STORE_CONFIG.pausada) ? "none" : "";
+
+    // Refresca la grilla de servicios al cambiar de modo.
+    try { if (typeof renderCatalogoServicios === "function") renderCatalogoServicios(); } catch (e) { console.warn("renderCatalogoServicios:", e); }
+}
+
+function irATurnos() {
+    const seccion = document.getElementById("turnosSection");
+    if (!seccion) return;
+    seccion.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function irAProductos() {
+    const catalogo = document.getElementById("catalogoWrap");
+    if (catalogo) catalogo.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 // Aplica todas las opciones de diseño/layout como clases en <body> — todo
@@ -674,6 +797,20 @@ function aplicarLayout() {
     document.body.classList.toggle("estilo-lateral", l.estiloTienda === "lateral");
     document.body.classList.toggle("estilo-mayorista", l.estiloTienda === "mayorista");
     document.body.classList.toggle("estilo-tech", l.estiloTienda === "tech");
+    document.body.classList.toggle("estilo-tiendanube", l.estiloTienda === "tiendanube");
+
+    // Personalización visual (Tiendanube-style): fuente, ancho, tarjetas,
+    // botones, altura del hero, proporción de fotos y espaciado.
+    const a = STORE_CONFIG.appearance || {};
+    const clases = document.body.classList;
+    ["wide", "normal", "compact"].forEach(v => clases.toggle(`appearance-width-${v}`, (a.pageWidth || "normal") === v));
+    ["flat", "soft", "bordered"].forEach(v => clases.toggle(`appearance-card-${v}`, (a.cardStyle || "soft") === v));
+    ["solid", "soft", "outline"].forEach(v => clases.toggle(`appearance-btn-${v}`, (a.buttonStyle || "solid") === v));
+    ["compact", "medium", "tall"].forEach(v => clases.toggle(`appearance-hero-${v}`, (a.heroHeight || "medium") === v));
+    ["square", "portrait"].forEach(v => clases.toggle(`appearance-ratio-${v}`, (a.productRatio || "square") === v));
+    ["compact", "normal", "airy"].forEach(v => clases.toggle(`appearance-spacing-${v}`, (a.sectionSpacing || "normal") === v));
+
+    try { aplicarModoTienda(); } catch (e) { console.warn("aplicarModoTienda:", e); }
     try { renderTech(); } catch (e) { console.warn("renderTech:", e); }
     try { renderPortal(); } catch (e) { console.warn("renderPortal:", e); }
     try { renderSideCats(); } catch (e) { console.warn("renderSideCats:", e); }
@@ -1991,6 +2128,24 @@ function updateCartUI() {
     let count = 0;
     const list = document.getElementById("cartItems");
     list.innerHTML = cart.map((item, idx) => {
+        // Un turno reservado en modo híbrido puede convivir con productos en
+        // el mismo carrito: se muestra como una línea más y se cobra como
+        // seña/estimado, pero NO descuenta stock de ningún producto.
+        if (item.esTurno) {
+            const precio = Number(item.precio || 0);
+            const sub = precio * (item.qty || 1);
+            total += sub;
+            count += (item.qty || 1);
+            return `
+                <div style="padding:18px 0; border-bottom:1px solid rgba(255,255,255,0.05); display:flex; justify-content:space-between; align-items:center; gap:12px;">
+                    <div style="flex:1; min-width:0;">
+                        <div style="font-weight:700; font-size:14px; margin-bottom:4px;">📅 ${item.nombre}</div>
+                        <div style="font-size:11px; opacity:0.65; margin-bottom:4px;">Turno reservado · código ${String(item.turnoId || '').slice(0, 8)}</div>
+                        <div style="color:var(--accent); font-weight:800;">${STORE_CONFIG.currency}${sub}</div>
+                    </div>
+                    <button class="qty-btn" onclick="changeQty(${idx}, -1)" title="Quitar turno del carrito" style="background:#64748b;">✕</button>
+                </div>`;
+        }
         const p = prods.find(x => x.id === item.id);
         if (!p) return "";
         const precio = isMay ? (p.precio_may || p.precio) : p.precio;
@@ -2104,23 +2259,64 @@ function llenarPerfil(data) {
 // que no van a aparecer acá — es una limitación de los datos viejos, no
 // un error.
 // ==================== SEGUIMIENTO DE ESTADO DEL PEDIDO ====================
+// Flujo de estados del pedido. El primer estado es SIEMPRE el estado previo:
+// el pedido queda "en espera de aprobación" hasta que el administrador lo
+// revisa y lo confirma (o lo rechaza). Si en Configuración se elige
+// aprobación automática, el pedido nace directamente "aprobado".
 const ESTADOS_PEDIDO = [
     { id: "en_espera",   label: "En espera de aprobación", icon: "⏳" },
     { id: "aprobado",    label: "Aprobado",                icon: "✅" },
     { id: "preparacion", label: "En preparación / Taller", icon: "📦" },
-    { id: "despachado",  label: "Listo / Despachado",      icon: "🚀" },
-    { id: "rechazado",   label: "Rechazado",               icon: "❌" }
+    { id: "listo",       label: "Listo para entregar",     icon: "🎉" },
+    { id: "entregado",   label: "Entregado / Completado",  icon: "🏁" },
+    { id: "rechazado",   label: "Rechazado / Cancelado",   icon: "❌" }
 ];
 
+// Pedidos viejos guardados con otros nombres siguen funcionando.
+const ALIAS_ESTADOS_PEDIDO = {
+    recibido: "en_espera",
+    pendiente: "en_espera",
+    pendiente_aprobacion: "en_espera",
+    en_espera_aprobacion: "en_espera",
+    confirmado: "aprobado",
+    en_proceso: "preparacion",
+    taller: "preparacion",
+    despachado: "listo",
+    completado: "entregado",
+    cancelado: "rechazado"
+};
+
+function normalizarEstadoPedido(estado) {
+    const valor = String(estado || "en_espera").trim();
+    return ALIAS_ESTADOS_PEDIDO[valor] || valor;
+}
+
+function estadoPedidoInfo(estado) {
+    const id = normalizarEstadoPedido(estado);
+    return ESTADOS_PEDIDO.find(e => e.id === id) || ESTADOS_PEDIDO[0];
+}
+
+function estadoInicialPedido() {
+    const cfg = STORE_CONFIG.pedidos || {};
+    if (cfg.estadoInicial && ESTADOS_PEDIDO.some(e => e.id === cfg.estadoInicial && e.id !== "rechazado")) {
+        return cfg.estadoInicial;
+    }
+    return cfg.aprobacion === "automatica" ? "aprobado" : "en_espera";
+}
+
 function renderEstadoPedidoHTML(estadoActual) {
-    const idx = Math.max(0, ESTADOS_PEDIDO.findIndex(e => e.id === (estadoActual || "recibido")));
+    const estado = normalizarEstadoPedido(estadoActual);
+    if (estado === "rechazado") {
+        return `<div class="estado-rechazado">❌ ${estadoPedidoInfo(estado).label}</div>`;
+    }
+    const idx = Math.max(0, ESTADOS_PEDIDO.findIndex(e => e.id === estado));
     return `<div class="estado-pedido-track">
-        ${ESTADOS_PEDIDO.map((e, i) => `
+        ${ESTADOS_PEDIDO.filter(e => e.id !== "rechazado").map((e, i) => `
             <div class="estado-pedido-step ${i <= idx ? 'activo' : ''}">
                 <span class="estado-pedido-dot">${i < idx ? '✓' : e.icon}</span>
                 <span class="estado-pedido-label">${e.label}</span>
             </div>
-            ${i < ESTADOS_PEDIDO.length - 1 ? `<div class="estado-pedido-line ${i < idx ? 'activo' : ''}"></div>` : ''}
+            ${i < ESTADOS_PEDIDO.filter(x => x.id !== "rechazado").length - 1 ? `<div class="estado-pedido-line ${i < idx ? 'activo' : ''}"></div>` : ''}
         `).join('')}
     </div>`;
 }
@@ -2861,26 +3057,38 @@ function renderAdmO() {
         list.innerHTML = `<p style="text-align:center; padding:40px; opacity:0.4;">No hay pedidos aún.</p>`;
         return;
     }
-    list.innerHTML = orders.map(o => `
+    list.innerHTML = orders.map(o => {
+        const estado = normalizarEstadoPedido(o.estado);
+        const info = estadoPedidoInfo(estado);
+        const esRechazado = estado === "rechazado";
+        return `
         <div class="admin-item" style="flex-direction:column; align-items:flex-start;">
             <div class="flex-between" style="width:100%; align-items:center; gap:10px;">
-                <b style="color:var(--accent);">${o.total}</b>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <b style="color:var(--accent);">${o.total}</b>
+                    <span class="turno-status-pill ${esRechazado ? 'estado-rechazado-pill' : ''}">${info.icon} ${info.label}</span>
+                </div>
                 <div style="display:flex; align-items:center; gap:8px;">
                     <small>${new Date(o.fecha).toLocaleString('es-ES')}</small>
                     <button onclick="borrarPedido('${o.id}')" title="Borrar este pedido" style="color:var(--danger); font-size:18px; background:none; border:none; cursor:pointer; padding:2px 6px;">🗑️</button>
                 </div>
             </div>
-            ${o.clienteUid ? `
-                <select onchange="cambiarEstadoPedido('${o.id}', this.value)" style="margin-top:8px; padding:8px 10px; border-radius:8px; background:var(--card); color:var(--text); border:1px solid rgba(255,255,255,0.15); font-size:12px; font-weight:700;">
-                    ${ESTADOS_PEDIDO.map(e => `<option value="${e.id}" ${(o.estado || 'recibido') === e.id ? 'selected' : ''}>${e.icon} ${e.label}</option>`).join('')}
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:8px; width:100%;">
+                <span style="font-size:11px; font-weight:800; opacity:0.5; text-transform:uppercase; letter-spacing:0.5px;">Estado:</span>
+                <select onchange="cambiarEstadoPedido('${o.id}', this.value)" style="width:auto; min-width:200px; padding:8px 10px; border-radius:8px; background:var(--card); color:var(--text); border:1px solid rgba(255,255,255,0.15); font-size:12px; font-weight:700;">
+                    ${ESTADOS_PEDIDO.map(e => `<option value="${e.id}" ${estado === e.id ? 'selected' : ''}>${e.icon} ${e.label}</option>`).join('')}
                 </select>
-            ` : `<span style="margin-top:8px; font-size:11px; opacity:0.4;">Pedido de invitado — sin seguimiento (no tiene cuenta)</span>`}
+                ${o.clienteUid
+                    ? `<span class="turno-mini-tag">👤 ${o.clienteUser || 'Cliente registrado'}</span>`
+                    : `<span class="turno-mini-tag">🛍️ Pedido de invitado</span>`}
+            </div>
+            ${renderEstadoPedidoHTML(estado)}
             ${o.comprobanteUrl ? `<a href="${o.comprobanteUrl}" target="_blank" rel="noopener" style="margin-top:8px; display:inline-block; background:var(--accent); color:#fff; padding:7px 14px; border-radius:9px; font-size:12px; font-weight:700; text-decoration:none;">🧾 Ver comprobante</a>` : ''}
             <div style="font-size:13px; white-space:pre-wrap; background:rgba(0,0,0,0.2); padding:10px; border-radius:10px; margin-top:8px; width:100%;">
                 ${o.detalle}
             </div>
-        </div>
-    `).join("");
+        </div>`;
+    }).join("");
 }
 
 async function borrarPedido(id) {
@@ -2894,19 +3102,29 @@ async function borrarPedido(id) {
 }
 
 async function cambiarEstadoPedido(id, nuevoEstado) {
-    try { await db.collection("pedidos").doc(id).update({ estado: nuevoEstado }); }
-    catch (e) { console.error(e); alert("No pudimos actualizar el estado del pedido."); }
+    try {
+        const datos = {
+            estado: normalizarEstadoPedido(nuevoEstado),
+            estadoActualizadoEn: Date.now()
+        };
+        await db.collection("pedidos").doc(id).update(datos);
+        if (typeof showToast === "function") showToast("Estado del pedido actualizado");
+    } catch (e) {
+        console.error(e);
+        alert("No pudimos actualizar el estado del pedido. Revisá que las reglas de Firestore permitan al admin editar pedidos.");
+    }
 }
 
 // Exporta el historial de pedidos como CSV (se abre directo en Excel/Sheets,
 // sin depender de ninguna librería externa).
 function exportarPedidosCSV() {
     if (orders.length === 0) return alert("No hay pedidos para exportar.");
-    const filas = [["Fecha", "Total", "Cliente", "Detalle"]];
+    const filas = [["Fecha", "Total", "Estado", "Cliente", "Detalle"]];
     orders.forEach(o => {
         filas.push([
             new Date(o.fecha).toLocaleString('es-ES'),
             o.total || '',
+            estadoPedidoInfo(o.estado).label,
             o.clienteUser || 'Minorista',
             (o.detalle || '').replace(/\n/g, ' | ')
         ]);
@@ -3227,7 +3445,10 @@ const THEME_PRESETS = {
     neon:       { bg: "#0d0221", card: "#1b0c3d", text: "#f5e9ff", accent: "#ff00e5", success: "#00ff9f", promo: "#ffea00", danger: "#ff2079" },
     elegante:   { bg: "#1a1a1a", card: "#242424", text: "#e8e6e1", accent: "#c9a961", success: "#7c9885", promo: "#c9a961", danger: "#b85c5c" },
     cyberpunk:  { bg: "#0a0a0f", card: "#16161f", text: "#f5f5ff", accent: "#f9e900", success: "#00ffc8", promo: "#05d9e8", danger: "#ff003c" },
-    deportivo:  { bg: "#ffffff", card: "#f5f5f5", text: "#1a1a1a", accent: "#e63946", success: "#2a9d3f", promo: "#e63946", danger: "#c1121f" }
+    deportivo:  { bg: "#ffffff", card: "#f5f5f5", text: "#1a1a1a", accent: "#e63946", success: "#2a9d3f", promo: "#e63946", danger: "#c1121f" },
+    // Paleta limpia tipo Tiendanube: fondo claro, tarjetas blancas y un azul
+    // de marca suave. Pensada para tiendas que venden productos + turnos.
+    tiendanube: { bg: "#f7f8fb", card: "#ffffff", text: "#1f2937", accent: "#2a6ff2", success: "#10b981", promo: "#f59e0b", danger: "#ef4444" }
 };
 let presetTemaSeleccionado = null; // solo se aplica de verdad al guardar
 
@@ -3246,6 +3467,58 @@ function aplicarPresetTema() {
     document.getElementById("cfgBg").value = presetTemaSeleccionado.bg;
     // Vista previa en vivo de la paleta completa (no solo accent/bg)
     Object.entries(presetTemaSeleccionado).forEach(([k, v]) => previsualizarColor(`--${k}`, v));
+
+    // El preset Tiendanube también sugiere tipografía y formas de tienda
+    // moderna. Son solo valores iniciales: el admin puede cambiarlos después.
+    if (preset === "tiendanube") {
+        const setVal = (id, valor) => { const el = document.getElementById(id); if (el) el.value = valor; };
+        setVal("cfgFontBody", "DM Sans");
+        setVal("cfgFontHeading", "DM Sans");
+        setVal("cfgPageWidth", "wide");
+        setVal("cfgCardStyle", "soft");
+        setVal("cfgButtonStyle", "solid");
+        setVal("cfgHeroHeight", "medium");
+        setVal("cfgProductRatio", "square");
+        setVal("cfgSectionSpacing", "normal");
+        setVal("cfgEstiloTienda", "tiendanube");
+        try { if (typeof actualizarCamposEstilo === "function") actualizarCamposEstilo(); } catch (_) {}
+        try { if (typeof previsualizarApariencia === "function") previsualizarApariencia(); } catch (_) {}
+        document.body.classList.add("estilo-tiendanube");
+    }
+
+    // Refleja en vivo si la paleta elegida es clara u oscura.
+    const claro = esColorClaro(presetTemaSeleccionado.bg);
+    document.body.classList.toggle("light", claro);
+    document.body.classList.toggle("tema-claro", claro);
+    document.body.classList.toggle("tema-oscuro", !claro);
+}
+
+// Vista previa en vivo del bloque "Personalización visual estilo
+// Tiendanube". No guarda nada: solo aplica clases al <body> para que el
+// admin vea el resultado mientras elige. Al guardar, queda persistido en
+// config/tienda → appearance.
+function previsualizarApariencia() {
+    const get = (id) => { const el = document.getElementById(id); return el ? el.value : ""; };
+    const body = document.body;
+    const ancho = get("cfgPageWidth") || "normal";
+    const tarjeta = get("cfgCardStyle") || "soft";
+    const boton = get("cfgButtonStyle") || "solid";
+    const hero = get("cfgHeroHeight") || "medium";
+    const ratio = get("cfgProductRatio") || "square";
+    const espaciado = get("cfgSectionSpacing") || "normal";
+    const fBody = get("cfgFontBody") || "Inter";
+    const fHead = get("cfgFontHeading") || fBody;
+
+    ["wide", "normal", "compact"].forEach(v => body.classList.toggle(`appearance-width-${v}`, ancho === v));
+    ["flat", "soft", "bordered"].forEach(v => body.classList.toggle(`appearance-card-${v}`, tarjeta === v));
+    ["solid", "soft", "outline"].forEach(v => body.classList.toggle(`appearance-btn-${v}`, boton === v));
+    ["compact", "medium", "tall"].forEach(v => body.classList.toggle(`appearance-hero-${v}`, hero === v));
+    ["square", "portrait"].forEach(v => body.classList.toggle(`appearance-ratio-${v}`, ratio === v));
+    ["compact", "normal", "airy"].forEach(v => body.classList.toggle(`appearance-spacing-${v}`, espaciado === v));
+
+    document.documentElement.style.setProperty("--font-body", `'${fBody}', system-ui, sans-serif`);
+    document.documentElement.style.setProperty("--font-heading", `'${fHead}', '${fBody}', system-ui, sans-serif`);
+    document.documentElement.style.setProperty("--radius-btn", boton === "solid" ? "999px" : "12px");
 }
 
 function cargarFormConfig() {
@@ -3254,6 +3527,8 @@ function cargarFormConfig() {
 
     document.getElementById("cfgStoreName").value = STORE_CONFIG.storeName || "";
     document.getElementById("cfgBusinessMode").value = STORE_CONFIG.businessMode || "ambos";
+    document.getElementById("cfgStoreMode").value = STORE_CONFIG.storeMode || "ventas";
+    document.getElementById("cfgPedidosAprobacion").value = (STORE_CONFIG.pedidos || {}).aprobacion || "manual";
     document.getElementById("cfgWhatsapp").value = STORE_CONFIG.whatsappNumber || "";
     document.getElementById("cfgAddress").value = STORE_CONFIG.address || "";
     document.getElementById("cfgHorarios").value = STORE_CONFIG.horarios || "";
@@ -3279,6 +3554,30 @@ function cargarFormConfig() {
     document.getElementById("cfgEnviosActivo").checked = !!env.activo;
     document.getElementById("cfgEnviosInfo").value = env.info || "";
     document.getElementById("cfgPagoMercadoPago").checked = !!pagos.mercadopago;
+
+    // Agenda / turnos
+    const t = STORE_CONFIG.turnos || {};
+    const setVal = (id, valor) => { const el = document.getElementById(id); if (el) el.value = valor; };
+    setVal("cfgTurnosAprobacion", t.aprobacion || "manual");
+    setVal("cfgTurnosHoraInicio", t.horaInicio || "09:00");
+    setVal("cfgTurnosHoraFin", t.horaFin || "19:00");
+    setVal("cfgTurnosIntervalo", t.intervaloMin || 30);
+    setVal("cfgTurnosAnticipacion", t.anticipacionMin || 0);
+    const diasActivos = Array.isArray(t.diasAtencion) && t.diasAtencion.length ? t.diasAtencion : [0, 1, 2, 3, 4, 5, 6];
+    document.querySelectorAll('input[name="cfgTurnoDia"]').forEach(chk => {
+        chk.checked = diasActivos.includes(Number(chk.value));
+    });
+
+    // Personalización visual (estilo Tiendanube)
+    const a = STORE_CONFIG.appearance || {};
+    setVal("cfgFontBody", a.fontBody || "Inter");
+    setVal("cfgFontHeading", a.fontHeading || "Inter");
+    setVal("cfgPageWidth", a.pageWidth || "normal");
+    setVal("cfgCardStyle", a.cardStyle || "soft");
+    setVal("cfgButtonStyle", a.buttonStyle || "solid");
+    setVal("cfgHeroHeight", a.heroHeight || "medium");
+    setVal("cfgProductRatio", a.productRatio || "square");
+    setVal("cfgSectionSpacing", a.sectionSpacing || "normal");
 
     document.getElementById("cfgLogoUrl").value = STORE_CONFIG.logoUrl || "";
     document.getElementById("cfgPwaIconUrl").value = STORE_CONFIG.pwaIconUrl || "";
@@ -3342,9 +3641,42 @@ async function guardarConfigTienda() {
 
     const storeName = document.getElementById("cfgStoreName").value.trim() || STORE_CONFIG.storeName;
 
+    const pedidosAprobacion = document.getElementById("cfgPedidosAprobacion").value === "automatica" ? "automatica" : "manual";
+    const turnosAprobacion = document.getElementById("cfgTurnosAprobacion").value === "automatica" ? "automatica" : "manual";
+    const diasTurno = Array.from(document.querySelectorAll('input[name="cfgTurnoDia"]:checked'))
+        .map(chk => Number(chk.value))
+        .filter(n => Number.isInteger(n) && n >= 0 && n <= 6);
+    const appearance = {
+        preset: (STORE_CONFIG.appearance || {}).preset || "",
+        fontBody: document.getElementById("cfgFontBody").value || "Inter",
+        fontHeading: document.getElementById("cfgFontHeading").value || "Inter",
+        pageWidth: document.getElementById("cfgPageWidth").value || "normal",
+        cardStyle: document.getElementById("cfgCardStyle").value || "soft",
+        buttonStyle: document.getElementById("cfgButtonStyle").value || "solid",
+        heroHeight: document.getElementById("cfgHeroHeight").value || "medium",
+        productRatio: document.getElementById("cfgProductRatio").value || "square",
+        sectionSpacing: document.getElementById("cfgSectionSpacing").value || "normal"
+    };
+
     const datos = {
         storeName: storeName,
         businessMode: businessMode,
+        storeMode: document.getElementById("cfgStoreMode").value || "ventas",
+        pedidos: {
+            ...(STORE_CONFIG.pedidos || {}),
+            aprobacion: pedidosAprobacion,
+            estadoInicial: pedidosAprobacion === "automatica" ? "aprobado" : "en_espera"
+        },
+        turnos: {
+            ...(STORE_CONFIG.turnos || {}),
+            aprobacion: turnosAprobacion,
+            horaInicio: document.getElementById("cfgTurnosHoraInicio").value || "09:00",
+            horaFin: document.getElementById("cfgTurnosHoraFin").value || "19:00",
+            intervaloMin: Number(document.getElementById("cfgTurnosIntervalo").value || 30),
+            anticipacionMin: Number(document.getElementById("cfgTurnosAnticipacion").value || 0),
+            diasAtencion: diasTurno
+        },
+        appearance: appearance,
         whatsappNumber: whatsapp,
         address: document.getElementById("cfgAddress").value.trim(),
         horarios: document.getElementById("cfgHorarios").value.trim(),
@@ -3424,6 +3756,7 @@ async function guardarConfigTienda() {
         renderEntregaSelector();
         renderCategorias();
         renderCategoriasSelect();
+        try { if (typeof renderCatalogoServicios === "function") renderCatalogoServicios(); } catch (_) {}
         render(); // por si cambió la vista de catálogo (grid/lista) o el modo minorista/mayorista
         alert(whatsapp ? "✅ Configuración guardada" : "✅ Configuración guardada.\n\n⚠️ Ojo: el WhatsApp para pedidos quedó vacío — el checkout no va a funcionar hasta que lo completes.");
     } catch (e) {
@@ -3435,11 +3768,15 @@ async function guardarConfigTienda() {
 // ==================== NAVEGACIÓN DEL PANEL / CATEGORÍAS ====================
 
 function tab(id, e) {
-    document.querySelectorAll("#t-prod, #t-user, #t-order, #t-slider, #t-stats, #t-debt, #t-config").forEach(el => el.style.display = "none");
+    document.querySelectorAll("#t-prod, #t-user, #t-order, #t-turnos, #t-slider, #t-stats, #t-debt, #t-config").forEach(el => el.style.display = "none");
     document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
     document.getElementById(id).style.display = "block";
     if (id === "t-prod") renderAdmP();
     if (id === "t-slider") renderAdmSlider();
+    if (id === "t-turnos") {
+        try { if (typeof renderAdmServicios === "function") renderAdmServicios(); } catch (_) {}
+        try { if (typeof renderAdmTurnos === "function") renderAdmTurnos(); } catch (_) {}
+    }
     if (id === "t-debt" && window.Deudas) window.Deudas.iniciar("admDeudas");
     if (e && e.target) {
         e.target.classList.add("active");
@@ -3680,6 +4017,20 @@ async function descargarPresupuestoPDF() {
     doc.setFont("helvetica", "normal");
     let totalNumerico = 0;
     cart.forEach(item => {
+        // Los turnos reservados se listan como una línea más del presupuesto.
+        if (item.esTurno) {
+            const precioUnit = Number(item.precio || 0);
+            const subtotal = precioUnit * (item.qty || 1);
+            totalNumerico += subtotal;
+            if (y > 270) { doc.addPage(); y = 20; }
+            const nombreTurno = `Turno: ${item.nombre || "Servicio"}`;
+            doc.text(nombreTurno.length > 45 ? nombreTurno.slice(0, 45) + "…" : nombreTurno, 15, y);
+            doc.text(String(item.qty || 1), pageWidth - 75, y, { align: "right" });
+            doc.text(`${STORE_CONFIG.currency}${precioUnit}`, pageWidth - 45, y, { align: "right" });
+            doc.text(`${STORE_CONFIG.currency}${subtotal}`, pageWidth - 15, y, { align: "right" });
+            y += 8;
+            return;
+        }
         const p = prods.find(x => x.id === item.id);
         if (!p) return;
         const precioUnit = isMay ? (p.precio_may || p.precio) : p.precio;
@@ -3749,6 +4100,7 @@ async function finalizarYEnviar() {
     }
 
     const batch = db.batch();
+    let batchTieneCambios = false;
     let montoTotalNumerico = 0;
     const itemsPedido = [];
     let listaTexto = "";
@@ -3759,12 +4111,29 @@ async function finalizarYEnviar() {
     // sobre el producto.
     try {
         for (const item of cart) {
+            // Turno reservado en modo híbrido: se suma al pedido y al total,
+            // pero no representa stock físico ni se descuenta de productos.
+            if (item.esTurno) {
+                const precioTurno = Number(item.precio || 0);
+                montoTotalNumerico += precioTurno * (item.qty || 1);
+                listaTexto += `📅 ${item.nombre} — turno ${String(item.turnoId || '').slice(0, 8)} [x${item.qty || 1}]\n`;
+                itemsPedido.push({
+                    tipo: "turno",
+                    turnoId: item.turnoId || null,
+                    nombre: item.nombre,
+                    qty: item.qty || 1,
+                    variante: null,
+                    precio: precioTurno
+                });
+                continue;
+            }
+
             const p = prods.find(x => x.id === item.id);
             if (!p) continue;
 
             const precioUnit = isMay ? (p.precio_may || p.precio) : p.precio;
             montoTotalNumerico += precioUnit * item.qty;
-            itemsPedido.push({ id: p.id, nombre: p.nombre, qty: item.qty, variante: item.variante || null });
+            itemsPedido.push({ tipo: "producto", id: p.id, nombre: p.nombre, qty: item.qty, variante: item.variante || null, precio: precioUnit });
 
             if (item.variante) {
                 const snap = await db.collection("productos").doc(p.id).collection("variantes")
@@ -3777,6 +4146,7 @@ async function finalizarYEnviar() {
                 // Descontar stock de la variante. Las reglas de seguridad solo
                 // dejan bajar este campo puntual (nunca nombre/precio/etc.).
                 batch.update(varDoc.ref, { stock: varData.stock - item.qty });
+                batchTieneCambios = true;
             } else {
                 if (p.stock < item.qty) return alert(`❌ Stock insuficiente para ${p.nombre}`);
                 listaTexto += `• ${p.nombre} [x${item.qty}]\n`;
@@ -3784,6 +4154,7 @@ async function finalizarYEnviar() {
                 // dejan bajar este campo puntual, así que esto funciona
                 // incluso para compradores sin cuenta.
                 batch.update(db.collection("productos").doc(p.id), { stock: p.stock - item.qty });
+                batchTieneCambios = true;
             }
         }
     } catch (e) {
@@ -3802,7 +4173,8 @@ async function finalizarYEnviar() {
         .replaceAll("{total}", total);
 
     try {
-        await batch.commit(); // Ejecuta las actualizaciones de stock
+        // Un carrito con solo turnos no descuenta stock: el batch queda vacío.
+        if (batchTieneCambios) await batch.commit();
         await db.collection("pedidos").add({
             detalle: textoPedido,
             total: total,
@@ -3811,7 +4183,10 @@ async function finalizarYEnviar() {
             clienteUid: usuarioLogueado ? usuarioLogueado.id : null,
             clienteUser: usuarioLogueado ? usuarioLogueado.user : null,
             items: itemsPedido,
-            estado: "pendiente_aprobacion",
+            // Estado previo/inicial: por defecto queda "en espera de
+            // aprobación" hasta que el admin lo confirme. Se puede cambiar
+            // a aprobación automática desde Configuración.
+            estado: estadoInicialPedido(),
             comprobanteUrl: (metodoElegido === "transferencia" && comprobanteURL) ? comprobanteURL : null
         });
 
@@ -3857,7 +4232,12 @@ async function vaciarHistorial() {
     }
 }
 
-function toggleTheme() { document.body.classList.toggle("light"); }
+function toggleTheme() {
+    const claro = !document.body.classList.contains("light");
+    document.body.classList.toggle("light", claro);
+    document.body.classList.toggle("tema-claro", claro);
+    document.body.classList.toggle("tema-oscuro", !claro);
+}
 
 function openModal(id) {
     closeAll();
